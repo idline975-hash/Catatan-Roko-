@@ -1,0 +1,8 @@
+{
+  "name": "Remix Catatan Penjualan Rokok",
+  "description": "Aplikasi rekapitulasi dan input cepat penjualan rokok per merek dengan ekspor CSV dan cetak laporan A4.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

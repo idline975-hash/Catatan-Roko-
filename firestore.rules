@@ -1,0 +1,279 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidShortId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 64 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function userExists(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId));
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && data.displayName is string
+        && data.displayName.size() <= 100
+        && data.email is string
+        && data.email.size() <= 160
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBrandConfig(data, userId, brandId) {
+      return data.keys().hasAll([
+          'id',
+          'ownerId',
+          'name',
+          'defaultPrice',
+          'costPrice',
+          'stock',
+          'lowStockThreshold',
+          'sortOrder',
+          'isOther',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'ownerId',
+          'name',
+          'defaultPrice',
+          'costPrice',
+          'stock',
+          'lowStockThreshold',
+          'sortOrder',
+          'isOther',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidShortId(data.id)
+        && data.id == brandId
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 60
+        && (data.defaultPrice is int || data.defaultPrice is float)
+        && data.defaultPrice >= 0
+        && data.defaultPrice <= 100000000
+        && (data.costPrice is int || data.costPrice is float)
+        && data.costPrice >= 0
+        && data.costPrice <= 100000000
+        && (data.stock is int || data.stock is float)
+        && data.stock >= 0
+        && data.stock <= 1000000
+        && (data.lowStockThreshold is int || data.lowStockThreshold is float)
+        && data.lowStockThreshold >= 0
+        && data.lowStockThreshold <= 100000
+        && (data.sortOrder is int || data.sortOrder is float)
+        && data.sortOrder >= 0
+        && data.sortOrder <= 10000
+        && data.isOther is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSaleRecord(data, userId, saleId) {
+      return data.keys().hasAll([
+          'id',
+          'ownerId',
+          'nomor',
+          'brandId',
+          'category',
+          'customName',
+          'unitPrice',
+          'costPrice',
+          'qty',
+          'total',
+          'profit',
+          'soldAt',
+          'dateKey',
+          'timestamp',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'ownerId',
+          'nomor',
+          'brandId',
+          'category',
+          'customName',
+          'unitPrice',
+          'costPrice',
+          'qty',
+          'total',
+          'profit',
+          'soldAt',
+          'dateKey',
+          'timestamp',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidShortId(data.id)
+        && data.id == saleId
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && (data.nomor is int || data.nomor is float)
+        && data.nomor >= 1
+        && data.nomor <= 10000000
+        && isValidShortId(data.brandId)
+        && data.category is string
+        && data.category.size() >= 1
+        && data.category.size() <= 60
+        && data.customName is string
+        && data.customName.size() <= 100
+        && (data.unitPrice is int || data.unitPrice is float)
+        && data.unitPrice > 0
+        && data.unitPrice <= 100000000
+        && (data.costPrice is int || data.costPrice is float)
+        && data.costPrice >= 0
+        && data.costPrice <= 100000000
+        && (data.qty is int || data.qty is float)
+        && data.qty >= 1
+        && data.qty <= 100000
+        && (data.total is int || data.total is float)
+        && data.total > 0
+        && data.total <= 1000000000
+        && (data.profit is int || data.profit is float)
+        && data.profit >= -1000000000
+        && data.profit <= 1000000000
+        && data.soldAt is string
+        && data.soldAt.size() >= 10
+        && data.soldAt.size() <= 40
+        && data.dateKey is string
+        && data.dateKey.size() == 10
+        && data.dateKey.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.timestamp is string
+        && data.timestamp.size() >= 1
+        && data.timestamp.size() <= 40
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'updatedAt']);
+      allow delete: if isValidId(userId) && isOwner(userId);
+
+      match /brands/{brandId} {
+        allow get: if isValidId(userId) && isValidShortId(brandId) && isOwner(userId) && userExists(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidShortId(brandId)
+          && isOwner(userId)
+          && isValidBrandConfig(incoming(), userId, brandId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && userExists(userId);
+        allow update: if isValidId(userId)
+          && isValidShortId(brandId)
+          && isOwner(userId)
+          && isValidBrandConfig(incoming(), userId, brandId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && userExists(userId)
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['stock', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly([
+              'name',
+              'defaultPrice',
+              'costPrice',
+              'stock',
+              'lowStockThreshold',
+              'sortOrder',
+              'isOther',
+              'updatedAt'
+            ])
+          );
+        allow delete: if isValidId(userId) && isValidShortId(brandId) && isOwner(userId) && userExists(userId);
+      }
+
+      match /sales/{saleId} {
+        allow get: if isValidId(userId) && isValidShortId(saleId) && isOwner(userId) && userExists(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidShortId(saleId)
+          && isOwner(userId)
+          && isValidSaleRecord(incoming(), userId, saleId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && userExists(userId);
+        allow update: if isValidId(userId)
+          && isValidShortId(saleId)
+          && isOwner(userId)
+          && isValidSaleRecord(incoming(), userId, saleId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && userExists(userId)
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'nomor',
+            'brandId',
+            'category',
+            'customName',
+            'unitPrice',
+            'costPrice',
+            'qty',
+            'total',
+            'profit',
+            'soldAt',
+            'dateKey',
+            'timestamp',
+            'updatedAt'
+          ]);
+        allow delete: if isValidId(userId) && isValidShortId(saleId) && isOwner(userId) && userExists(userId);
+      }
+    }
+  }
+}
